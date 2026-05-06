@@ -1,0 +1,2965 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>逐句抄写助手</title>
+  <style>
+    /* ===== Reset & Global ===== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root { --app-height: 100vh; }
+    @supports (height: 100dvh) { :root { --app-height: 100dvh; } }
+
+    html {
+      filter: brightness(var(--page-brightness, 100%));
+    }
+    body {
+      font-family: '楷体', 'KaiTi', 'STKaiti', '宋体', 'SimSun', 'STSong', serif;
+      background: #f5f0e8;
+      color: #333;
+      min-height: var(--app-height);
+      transition: background 0.3s, color 0.3s;
+    }
+
+    /* ===== Night Mode ===== */
+    body.night-mode {
+      background: #1a1a2e;
+      color: #e0e0e0;
+    }
+    body.night-mode #settings-panel { background: #2a2a4e; border-color: #444; }
+    body.night-mode #upload-area { border-color: #555; background: #222238; }
+    body.night-mode #bottom-bar { background: #222238; }
+    body.night-mode .card-slot[data-role="current"] { background: #3a3a5e; color: #f0e6d0; }
+    body.night-mode .card-slot[data-role="prev"],
+    body.night-mode .card-slot[data-role="next"] { color: #777; }
+
+    /* ===== App Container ===== */
+    #app-container {
+      max-width: 1000px;
+      margin: 0 auto;
+      min-height: var(--app-height);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      padding: 0 20px;
+    }
+
+    /* ===== Top Progress Bar ===== */
+    #top-progress {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      background: rgba(74, 144, 217, 0.15);
+      z-index: 100;
+    }
+    #top-progress-bar {
+      height: 100%;
+      width: 0%;
+      background: #4a90d9;
+      transition: width 0.3s ease;
+    }
+
+    /* ===== Top Bar ===== */
+    #top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 0 8px;
+      flex-shrink: 0;
+    }
+    #top-bar .title {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+    #top-bar .top-actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .icon-btn {
+      background: none;
+      border: none;
+      font-size: 20px;
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 4px;
+      transition: background 0.2s;
+      line-height: 1;
+    }
+    .icon-btn:hover { background: rgba(0,0,0,0.08); }
+    body.night-mode .icon-btn:hover { background: rgba(255,255,255,0.1); }
+    .icon-btn .btn-label {
+      font-size: 12px;
+      display: block;
+      line-height: 1.2;
+    }
+
+    /* ===== Settings Panel ===== */
+    #settings-panel {
+      display: none;
+      flex-shrink: 0;
+      padding: 14px 18px;
+      background: #fffdf7;
+      border: 1px solid #e0d8cc;
+      border-radius: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+      gap: 14px 24px;
+      align-items: center;
+      font-size: 14px;
+    }
+    #settings-panel.open { display: flex; }
+    #settings-panel label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    #settings-panel input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; }
+    #settings-panel input[type="range"] { width: 100px; cursor: pointer; }
+    .step-btn {
+      width: 28px; height: 28px;
+      border: 1px solid #bbb;
+      border-radius: 4px;
+      background: transparent;
+      cursor: pointer;
+      font-size: 16px;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: inherit;
+      font-family: inherit;
+      flex-shrink: 0;
+      user-select: none;
+      transition: background 0.15s;
+    }
+    .step-btn:hover { background: rgba(0,0,0,0.08); }
+    body.night-mode .step-btn { border-color: #555; }
+    body.night-mode .step-btn:hover { background: rgba(255,255,255,0.1); }
+    .setting-input {
+      width: 50px;
+      padding: 2px 4px;
+      border: 1px solid #ccc;
+      border-radius: 3px;
+      font-size: 13px;
+      text-align: center;
+      font-family: inherit;
+      color: inherit;
+      background: transparent;
+      outline: none;
+    }
+    .setting-input:focus { border-color: #4a90d9; }
+    body.night-mode .setting-input { border-color: #555; }
+    body.night-mode .setting-input:focus { border-color: #4a90d9; }
+    .setting-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .setting-group .range-label { min-width: 32px; text-align: right; font-size: 13px; white-space: nowrap; }
+    #night-mode-btn {
+      padding: 4px 14px;
+      border: 1px solid currentColor;
+      border-radius: 4px;
+      background: transparent;
+      cursor: pointer;
+      font-size: 13px;
+      font-family: inherit;
+      color: inherit;
+      transition: background 0.2s;
+    }
+    #night-mode-btn:hover { background: rgba(0,0,0,0.06); }
+    body.night-mode #night-mode-btn:hover { background: rgba(255,255,255,0.1); }
+
+    /* ===== Custom Key Styles ===== */
+    .custom-keys-section {
+      border-top: 1px solid #ddd;
+      padding-top: 10px;
+      width: 100%;
+    }
+    body.night-mode .custom-keys-section { border-top-color: #444; }
+    .custom-keys-section .section-title {
+      font-weight: 700;
+      margin-bottom: 8px;
+      font-size: 14px;
+    }
+    .custom-keys-section .key-group-label {
+      font-size: 13px;
+      margin-bottom: 4px;
+    }
+    .custom-keys-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 6px;
+      min-height: 28px;
+    }
+    .key-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 10px;
+      background: #e8e4dc;
+      border-radius: 4px;
+      font-size: 13px;
+      font-family: 'Consolas', 'Courier New', monospace;
+      border: 1px solid #ccc;
+      user-select: none;
+    }
+    body.night-mode .key-badge {
+      background: #3a3a5e;
+      border-color: #555;
+      color: #e0e0e0;
+    }
+    .key-remove {
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+      color: #999;
+      padding: 0 2px;
+    }
+    .key-remove:hover { color: #e74c3c; }
+    .key-add-btn {
+      padding: 2px 12px;
+      background: transparent;
+      border: 1px dashed #aaa;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 13px;
+      font-family: inherit;
+      color: inherit;
+      transition: background 0.2s;
+    }
+    .key-add-btn:hover { background: rgba(0,0,0,0.06); }
+    body.night-mode .key-add-btn:hover { background: rgba(255,255,255,0.1); }
+
+    /* ===== Upload Area ===== */
+    #upload-area {
+      flex-shrink: 0;
+      border: 2px dashed #ccc;
+      border-radius: 12px;
+      padding: 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.3s;
+      background: rgba(255,255,255,0.4);
+      margin-bottom: 12px;
+      position: relative;
+    }
+    #upload-area.drag-over { border-color: #4a90d9; background: rgba(74,144,217,0.08); }
+    #upload-area.centered {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      min-height: 300px;
+      margin-bottom: 0;
+    }
+    #upload-area.centered #upload-content {
+      transform: scale(1.2);
+    }
+    #upload-area:not(.centered) { padding: 12px 20px; }
+    #upload-area input[type="file"] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer;
+    }
+    #upload-content p { margin: 4px 0; }
+    #upload-content .main-text { font-size: 18px; }
+    #upload-content .sub-text { font-size: 13px; color: #999; }
+    body.night-mode #upload-content .sub-text { color: #aaa; }
+
+    #file-info {
+      display: none;
+      align-items: center;
+      gap: 12px;
+      font-size: 14px;
+    }
+    #file-info.visible { display: flex; }
+    #file-name { font-weight: 600; }
+    #change-file-btn {
+      background: none;
+      border: 1px solid #aaa;
+      border-radius: 4px;
+      padding: 2px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+      color: inherit;
+      transition: background 0.2s;
+    }
+    #change-file-btn:hover { background: rgba(0,0,0,0.06); }
+
+    /* ===== Card Flow ===== */
+    #main-display {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 10px 0;
+      min-height: 200px;
+      position: relative;
+      overflow: hidden;
+    }
+    #main-display.empty {
+      display: none;
+    }
+
+    /* ===== Card Flow Container ===== */
+    #card-flow {
+      position: relative;
+      width: 100%;
+      flex: 1;
+      overflow: hidden;
+      touch-action: pan-y;
+    }
+
+    /* ===== Card Slot ===== */
+    .card-slot {
+      position: absolute;
+      left: 50%;
+      border-radius: 10px;
+      padding: 20px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      line-height: 1.8;
+      overflow-y: auto;
+      transform-origin: center center;
+      top: 50%;
+      font-weight: 400;
+      word-break: break-word;
+      filter: brightness(var(--card-brightness, 100%));
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .card-slot .card-text {
+      filter: brightness(var(--font-brightness, 100%));
+    }
+
+    .card-slot[data-role="prev"] {
+      opacity: 0.45;
+      background: transparent;
+      box-shadow: none;
+      color: #bbb;
+      font-weight: 400;
+      border: 1px solid transparent;
+    }
+    .card-slot[data-role="current"] {
+      opacity: 1;
+      background: #fffbdd;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+      font-weight: 700;
+      border: 1px solid #f0e8c0;
+    }
+    body.night-mode .card-slot[data-role="current"] {
+      border-color: #4a4a6e;
+    }
+    .card-slot[data-role="next"] {
+      opacity: 0.45;
+      background: transparent;
+      box-shadow: none;
+      color: #bbb;
+      font-weight: 400;
+      border: 1px solid transparent;
+    }
+    .card-slot[data-role="none"] {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .card-slot[data-role="prev"]:not([data-role="none"]),
+    .card-slot[data-role="next"]:not([data-role="none"]) {
+      cursor: pointer;
+    }
+    .card-slot.slot-rolling {
+      transition: transform 300ms cubic-bezier(0.4, 0, 0.2, 1), opacity 300ms ease;
+    }
+    .card-slot[data-role="current"] .hb-indicator {
+      display: inline;
+      color: #c0b8a8;
+      font-size: 0.7em;
+      margin-left: 4px;
+      user-select: none;
+      font-weight: 400;
+    }
+    .card-slot[data-role="prev"] .hb-indicator,
+    .card-slot[data-role="next"] .hb-indicator {
+      display: none;
+    }
+    body.night-mode .card-slot[data-role="current"] .hb-indicator {
+      color: #666;
+    }
+    .card-slot[data-role="current"] .break-icon-wrap {
+      display: inline-flex;
+      vertical-align: middle;
+      margin-left: 4px;
+    }
+    .card-slot[data-role="prev"] .break-icon-wrap,
+    .card-slot[data-role="next"] .break-icon-wrap {
+      display: none;
+    }
+
+    /* ===== Toast ===== */
+    #toast {
+      position: fixed;
+      bottom: 80px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #333;
+      color: #fff;
+      padding: 12px 28px;
+      border-radius: 8px;
+      font-size: 15px;
+      opacity: 0;
+      transition: all 0.3s;
+      pointer-events: none;
+      z-index: 200;
+      white-space: nowrap;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    body.night-mode #toast { background: #444; }
+
+    /* ===== Bottom Bar ===== */
+    #bottom-bar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 0;
+      gap: 16px;
+      font-size: 13px;
+      color: #999;
+      border-top: 1px solid #e0d8cc;
+      margin-top: auto;
+    }
+    body.night-mode #bottom-bar { border-top-color: #333; }
+    #bottom-bar .progress-text {
+      white-space: nowrap;
+      min-width: 120px;
+    }
+    /* 修改5: 百分比样式 */
+    #bottom-bar .progress-text .pct-display {
+      font-size: inherit;
+      color: inherit;
+      margin-left: 2px;
+    }
+    #bottom-bar .progress-track {
+      flex: 1;
+      height: 6px;
+      background: #e0ddd5;
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    body.night-mode .progress-track { background: #333; }
+    #bottom-bar .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: #4a90d9;
+      border-radius: 3px;
+      transition: width 0.3s ease;
+    }
+    #bottom-bar .hint-text {
+      white-space: nowrap;
+      font-size: 12px;
+      color: #bbb;
+    }
+    #bottom-bar .bottom-actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    /* ===== View Original Button ===== */
+    .view-original-btn {
+      background: none;
+      border: 1px solid #aaa;
+      border-radius: 4px;
+      padding: 3px 10px;
+      font-size: 13px;
+      cursor: pointer;
+      font-family: inherit;
+      color: inherit;
+      transition: background 0.2s;
+      white-space: nowrap;
+    }
+    .view-original-btn:hover { background: rgba(0,0,0,0.06); }
+    body.night-mode .view-original-btn:hover { background: rgba(255,255,255,0.1); }
+
+    /* ===== Navigation Buttons ===== */
+    .nav-btn {
+      display: none;
+      background: none;
+      border: 1px solid #aaa;
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-size: 14px;
+      cursor: pointer;
+      font-family: inherit;
+      color: inherit;
+      transition: background 0.2s, opacity 0.15s;
+      white-space: nowrap;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .nav-btn:hover { background: rgba(0,0,0,0.06); }
+    body.night-mode .nav-btn:hover { background: rgba(255,255,255,0.1); }
+    .nav-btn:active { opacity: 0.6; }
+
+    /* ===== Eye-care Mode ===== */
+    body.eye-care-mode {
+      background: #f0f7e6;
+      color: #3a5a3a;
+    }
+    body.eye-care-mode .card-slot[data-role="current"] { background: #e8f0da; color: #2d4a2d; border-color: #b8cfa0; }
+    body.eye-care-mode .card-slot[data-role="prev"],
+    body.eye-care-mode .card-slot[data-role="next"] { color: #8aaa8a; }
+    body.eye-care-mode #settings-panel { background: #e8f0da; border-color: #b8cfa0; }
+    body.eye-care-mode #upload-area { border-color: #b8cfa0; background: #f0f7e6; }
+    body.eye-care-mode #bottom-bar { background: #e8f0da; border-top-color: #b8cfa0; }
+
+    /* ===== Mode Buttons ===== */
+    .mode-btn {
+      padding: 4px 14px;
+      border: 1px solid currentColor;
+      border-radius: 4px;
+      background: transparent;
+      cursor: pointer;
+      font-size: 13px;
+      font-family: inherit;
+      color: inherit;
+      transition: background 0.2s, opacity 0.2s;
+      opacity: 0.55;
+    }
+    .mode-btn:hover { opacity: 0.85; background: rgba(0,0,0,0.04); }
+    .mode-btn.active { opacity: 1; background: rgba(0,0,0,0.08); }
+    body.night-mode .mode-btn:hover { background: rgba(255,255,255,0.08); }
+    body.night-mode .mode-btn.active { background: rgba(255,255,255,0.12); }
+
+    /* ===== Break Icon ===== */
+    .break-icon {
+      display: inline-block;
+      vertical-align: middle;
+      width: 1.2em;
+      height: 1.2em;
+    }
+
+    /* ===== Immersive Mode ===== */
+    .immersive-exit-btn {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 1000;
+      display: none;
+      background: rgba(0,0,0,0.25);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 16px;
+      cursor: pointer;
+      opacity: 0.45;
+      transition: opacity 0.2s, background 0.2s;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      font-family: inherit;
+      line-height: 1;
+      touch-action: manipulation;
+      user-select: none;
+    }
+    .immersive-exit-btn:hover {
+      opacity: 1;
+      background: rgba(0,0,0,0.45);
+    }
+    body.immersive-mode .immersive-exit-btn {
+      display: block;
+    }
+
+    /* ===== 沉浸模式浮动自动翻页按钮 ===== */
+    #auto-advance-float {
+      display: none;
+    }
+    body.immersive-mode #auto-advance-float {
+      display: block;
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 1000;
+      background: rgba(0,0,0,0.25);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 20px;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      font-family: inherit;
+      line-height: 1;
+      touch-action: manipulation;
+      user-select: none;
+      opacity: 0.6;
+      transition: opacity 0.2s;
+      min-width: 44px;
+      min-height: 44px;
+    }
+    body.immersive-mode #auto-advance-float:hover {
+      opacity: 1;
+    }
+
+    /* 修改5: 沉浸模式下保留进度条和底部进度文字 */
+    body.immersive-mode #top-bar,
+    body.immersive-mode #settings-panel,
+    body.immersive-mode #upload-area,
+    body.immersive-mode .view-original-btn,
+    body.immersive-mode .nav-btn {
+      display: none !important;
+    }
+    body.immersive-mode #top-progress {
+      display: block !important;
+    }
+    body.immersive-mode #bottom-bar {
+      display: flex !important;
+      background: transparent;
+      border-top: none;
+      justify-content: center;
+    }
+    body.immersive-mode #bottom-bar .bottom-actions,
+    body.immersive-mode #bottom-bar .hint-text {
+      display: none !important;
+    }
+    body.immersive-mode #bottom-bar .progress-track {
+      display: none;
+    }
+    body.immersive-mode #main-display {
+      padding: 0;
+    }
+    body.immersive-mode #app-container {
+      max-width: none;
+      padding: 0;
+    }
+
+    /* 沉浸模式 + 夜间/护眼模式 */
+    body.night-mode .immersive-exit-btn {
+      background: rgba(255,255,255,0.12);
+      color: #e0e0e0;
+    }
+    body.night-mode .immersive-exit-btn:hover {
+      background: rgba(255,255,255,0.22);
+    }
+    body.eye-care-mode .immersive-exit-btn {
+      background: rgba(0,0,0,0.18);
+      color: #3a5a3a;
+    }
+    body.eye-care-mode .immersive-exit-btn:hover {
+      background: rgba(0,0,0,0.3);
+    }
+
+    /* ==============================================================
+       修改1+2: 原文查看模态窗口 — 原始文本 + 搜索
+       ============================================================== */
+    #original-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 500;
+      justify-content: center;
+      align-items: center;
+    }
+    #original-modal.open {
+      display: flex;
+    }
+    #original-modal .modal-box {
+      background: #fffdf7;
+      border-radius: 10px;
+      width: 85vw;
+      max-width: 800px;
+      max-height: 85vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.25);
+      overflow: hidden;
+    }
+    body.night-mode #original-modal .modal-box {
+      background: #2a2a4e;
+      color: #e0e0e0;
+    }
+    #original-modal .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 20px;
+      border-bottom: 1px solid #e0d8cc;
+      flex-shrink: 0;
+    }
+    body.night-mode #original-modal .modal-header {
+      border-bottom-color: #444;
+    }
+    #original-modal .modal-title {
+      font-size: 16px;
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+    #original-modal .modal-close {
+      background: none;
+      border: none;
+      font-size: 22px;
+      cursor: pointer;
+      color: inherit;
+      padding: 0 4px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    #original-modal .modal-close:hover { opacity: 0.7; }
+
+    /* 修改2: 搜索工具栏 */
+    #original-modal .modal-search-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 20px;
+      border-bottom: 1px solid #e0d8cc;
+      flex-shrink: 0;
+    }
+    body.night-mode #original-modal .modal-search-bar {
+      border-bottom-color: #444;
+    }
+    #original-modal .modal-search-bar input {
+      flex: 1;
+      padding: 6px 10px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 14px;
+      font-family: inherit;
+      background: #fff;
+      color: #333;
+      outline: none;
+    }
+    #original-modal .modal-search-bar input:focus {
+      border-color: #4a90d9;
+    }
+    body.night-mode #original-modal .modal-search-bar input {
+      background: #333;
+      color: #e0e0e0;
+      border-color: #555;
+    }
+    body.night-mode #original-modal .modal-search-bar input:focus {
+      border-color: #4a90d9;
+    }
+    .search-clear-btn {
+      background: none;
+      border: none;
+      font-size: 16px;
+      cursor: pointer;
+      color: #999;
+      padding: 4px 8px;
+      line-height: 1;
+    }
+    .search-clear-btn:hover { color: #e74c3c; }
+    .search-highlight {
+      background: #bbdefb;
+      color: #1565c0;
+      border-radius: 2px;
+      cursor: pointer;
+      padding: 0 1px;
+      transition: background 0.15s;
+    }
+    .search-highlight:hover {
+      background: #90caf9;
+    }
+    body.night-mode .search-highlight {
+      background: #1a3a6a;
+      color: #90caf9;
+    }
+    body.night-mode .search-highlight:hover {
+      background: #2a5a8a;
+    }
+
+    /* 修改1: 模态窗口主体 — 原始文本，可选，不可编辑 */
+    #original-modal .modal-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 20px;
+      font-size: 15px;
+      line-height: 1.9;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: inherit;
+      min-height: 200px;
+      user-select: text;
+      -webkit-user-select: text;
+      cursor: text;
+    }
+
+    /* 修改1: 模态底部提示文字 */
+    #original-modal .modal-footer {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 8px 20px;
+      border-top: 1px solid #e0d8cc;
+      flex-shrink: 0;
+      font-size: 12px;
+      color: #bbb;
+    }
+    body.night-mode #original-modal .modal-footer {
+      border-top-color: #444;
+    }
+
+    /* ==============================================================
+       修改3: 独立居中跳转确认模态窗口
+       ============================================================== */
+    #jump-confirm-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 700;
+      justify-content: center;
+      align-items: center;
+    }
+    #jump-confirm-modal.open {
+      display: flex;
+    }
+    #jump-confirm-modal .jump-box {
+      background: #fff;
+      border-radius: 12px;
+      padding: 28px 32px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.25);
+      text-align: center;
+      min-width: 300px;
+      max-width: 420px;
+    }
+    body.night-mode #jump-confirm-modal .jump-box {
+      background: #3a3a5e;
+      color: #e0e0e0;
+    }
+    #jump-confirm-modal .jump-box p {
+      margin-bottom: 12px;
+    }
+    #jump-confirm-modal .jump-main-text {
+      font-size: 16px;
+      font-weight: 700;
+    }
+    #jump-confirm-modal .jump-preview {
+      font-size: 13px;
+      color: #888;
+      word-break: break-all;
+      line-height: 1.5;
+      max-height: 60px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    body.night-mode #jump-confirm-modal .jump-preview {
+      color: #aaa;
+    }
+    #jump-confirm-modal .jump-btns {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      margin-top: 16px;
+    }
+    #jump-confirm-modal .jump-btns button {
+      padding: 8px 24px;
+      border-radius: 6px;
+      border: 1px solid #aaa;
+      font-size: 14px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.2s;
+    }
+    #jump-confirm-modal .jump-yes {
+      background: #4a90d9;
+      color: #fff;
+      border-color: #4a90d9;
+    }
+    #jump-confirm-modal .jump-yes:hover { background: #3a7bc8; }
+    #jump-confirm-modal .jump-no {
+      background: transparent;
+      color: inherit;
+    }
+    #jump-confirm-modal .jump-no:hover { background: rgba(0,0,0,0.06); }
+    body.night-mode #jump-confirm-modal .jump-no:hover { background: rgba(255,255,255,0.1); }
+
+    /* ==============================================================
+       响应式：手机端 (≤600px)
+       ============================================================== */
+    @media (max-width: 600px) {
+      #app-container { padding: 0 8px; }
+      .card-slot {
+        padding: 12px 14px;
+        max-width: 92vw !important;
+        max-height: 40vh !important;
+      }
+      #bottom-bar { flex-wrap: wrap; justify-content: center; }
+      #bottom-bar .hint-text { display: none; }
+      #settings-panel { gap: 10px; flex-direction: column; align-items: flex-start; }
+      #settings-panel .setting-group { width: 100%; }
+      #settings-panel input[type="range"] { flex: 1; }
+      #original-modal .modal-box { width: 96vw; max-height: 92vh; }
+      #toast {
+        white-space: normal;
+        max-width: 85vw;
+        padding: 10px 18px;
+        font-size: 14px;
+        bottom: 100px;
+        text-align: center;
+      }
+      #original-modal .modal-body { padding: 12px 12px; font-size: 14px; }
+      #original-modal .modal-header { padding: 10px 12px; }
+      #original-modal .modal-search-bar { padding: 6px 12px; }
+      #original-modal .modal-footer { padding: 6px 12px; }
+      #original-modal .modal-title { font-size: 14px; }
+      #upload-area:active {
+        background: rgba(74,144,217,0.12);
+        transform: scale(0.98);
+      }
+      .nav-btn { display: none !important; }
+      /* 手机模式下隐藏自定义翻页按键 */
+      .custom-keys-section { display: none !important; }
+      /* 但恢复"更换文件"和"自动翻页速度"的显示 */
+      #settings-file-info { display: block !important; }
+      #auto-speed-section { display: block !important; }
+      /* 手机模式下卡片区域禁用页面滚动 */
+      #card-flow { touch-action: none; }
+      #jump-confirm-modal .jump-box {
+        min-width: 260px;
+        max-width: 90vw;
+        padding: 20px 24px;
+      }
+    }
+
+    @media (max-width: 400px) {
+      .card-slot {
+        padding: 8px 10px;
+        max-width: 96vw !important;
+        border-radius: 8px;
+      }
+      #app-container { padding: 0 4px; }
+      #top-bar .title { font-size: 16px; }
+    }
+
+    @media (max-height: 500px) and (orientation: landscape) {
+      .card-slot {
+        max-height: 60vh !important;
+        padding: 6px 14px;
+      }
+      #main-display { padding: 4px 0; }
+      #top-bar { padding: 6px 0 4px; }
+      #bottom-bar { padding: 6px 0; }
+    }
+
+    /* ===== 触控设备 ===== */
+    @media (pointer: coarse) {
+      .icon-btn {
+        min-width: 44px; min-height: 44px;
+        padding: 10px 12px;
+        font-size: 22px;
+        touch-action: manipulation;
+      }
+      .mode-btn, #night-mode-btn {
+        min-height: 44px;
+        padding: 10px 18px;
+        font-size: 14px;
+        touch-action: manipulation;
+      }
+      .view-original-btn {
+        min-height: 44px;
+        padding: 10px 16px;
+        font-size: 14px;
+        touch-action: manipulation;
+      }
+      #change-file-btn {
+        min-height: 44px;
+        padding: 10px 18px;
+        font-size: 14px;
+        touch-action: manipulation;
+      }
+      .page-btn {
+        min-height: 44px;
+        padding: 10px 20px;
+        font-size: 14px;
+        touch-action: manipulation;
+      }
+      #modal-close-btn {
+        min-width: 44px; min-height: 44px;
+        font-size: 28px;
+        display: flex; align-items: center; justify-content: center;
+        touch-action: manipulation;
+      }
+      #settings-panel input[type="checkbox"] {
+        width: 22px; height: 22px;
+      }
+      .nav-btn {
+        min-height: 44px; min-width: 54px;
+        padding: 10px 16px;
+        font-size: 15px;
+        touch-action: manipulation;
+      }
+      #settings-panel input[type="range"] {
+        height: 28px;
+      }
+      .immersive-exit-btn {
+        min-width: 44px; min-height: 44px;
+        padding: 10px 14px;
+        font-size: 18px;
+        touch-action: manipulation;
+      }
+      .key-add-btn {
+        min-height: 36px;
+        padding: 6px 16px;
+        touch-action: manipulation;
+      }
+      .key-badge {
+        min-height: 30px;
+        padding: 4px 10px;
+        font-size: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Top Progress Bar -->
+  <div id="top-progress"><div id="top-progress-bar"></div></div>
+
+  <div id="app-container">
+    <!-- ===== Top Bar ===== -->
+    <header id="top-bar">
+      <h1 class="title">逐句抄写助手</h1>
+      <div class="top-actions">
+        <!-- 原文按钮位于播放键(自动翻页)左侧 -->
+        <button id="view-original-top" class="view-original-btn" title="查看原文排版" style="display:none">📄 原文</button>
+        <button id="auto-advance-btn" class="icon-btn" aria-label="自动翻页" title="自动翻页" style="display:none">▶️</button>
+        <button id="immersive-btn" class="icon-btn" aria-label="沉浸模式" title="全屏沉浸模式">⛶</button>
+        <button id="settings-btn" class="icon-btn" aria-label="设置">⚙️</button>
+      </div>
+    </header>
+
+    <!-- ===== Settings Panel ===== -->
+    <div id="settings-panel">
+      <label>
+        <input type="checkbox" id="comma-split"> 逗号分句（，；：）
+      </label>
+      <div class="setting-group">
+        <span>当前字号</span>
+        <button class="step-btn" data-slider="current-font-size-slider" data-step="-1" type="button">−</button>
+        <input type="range" id="current-font-size-slider" min="10" max="100" value="48">
+        <button class="step-btn" data-slider="current-font-size-slider" data-step="1" type="button">+</button>
+        <input type="text" class="setting-input" id="current-font-size-input" value="48" inputmode="numeric">
+        <span class="range-label" id="current-font-size-display">48px</span>
+      </div>
+      <div class="setting-group">
+        <span>上下文字号</span>
+        <button class="step-btn" data-slider="context-font-size-slider" data-step="-1" type="button">−</button>
+        <input type="range" id="context-font-size-slider" min="8" max="80" value="36">
+        <button class="step-btn" data-slider="context-font-size-slider" data-step="1" type="button">+</button>
+        <input type="text" class="setting-input" id="context-font-size-input" value="36" inputmode="numeric">
+        <span class="range-label" id="context-font-size-display">36px</span>
+      </div>
+      <div class="setting-group">
+        <span>卡片宽度</span>
+        <button class="step-btn" data-slider="card-width-slider" data-step="-1" type="button">−</button>
+        <input type="range" id="card-width-slider" min="20" max="100" value="50">
+        <button class="step-btn" data-slider="card-width-slider" data-step="1" type="button">+</button>
+        <input type="text" class="setting-input" id="card-width-input" value="50" inputmode="numeric">
+        <span class="range-label" id="card-width-display">50vw</span>
+      </div>
+      <div class="setting-group">
+        <span>卡片高度</span>
+        <button class="step-btn" data-slider="card-height-slider" data-step="-1" type="button">−</button>
+        <input type="range" id="card-height-slider" min="10" max="90" value="27">
+        <button class="step-btn" data-slider="card-height-slider" data-step="1" type="button">+</button>
+        <input type="text" class="setting-input" id="card-height-input" value="27" inputmode="numeric">
+        <span class="range-label" id="card-height-display">27vh</span>
+      </div>
+      <div class="setting-group">
+        <span>页面亮度</span>
+        <button class="step-btn" data-slider="page-brightness-slider" data-step="-1" type="button">−</button>
+        <input type="range" id="page-brightness-slider" min="50" max="150" value="100">
+        <button class="step-btn" data-slider="page-brightness-slider" data-step="1" type="button">+</button>
+        <input type="text" class="setting-input" id="page-brightness-input" value="100" inputmode="numeric">
+        <span class="range-label" id="page-brightness-display">100%</span>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="day-mode-btn" class="mode-btn">☀️ 日间</button>
+        <button id="night-mode-btn" class="mode-btn">🌙 夜间</button>
+        <button id="eye-care-btn" class="mode-btn">🌿 护眼</button>
+      </div>
+
+      <!-- 更换文件（设置中常态显示） -->
+      <div class="custom-keys-section" id="settings-file-info">
+        <div class="section-title">当前文件</div>
+        <div style="display:flex;align-items:center;gap:10px;font-size:13px;">
+          <span id="file-name"></span>
+          <button id="change-file-btn" style="padding:4px 14px;border:1px solid #aaa;border-radius:4px;background:transparent;cursor:pointer;font-family:inherit;color:inherit;font-size:13px;">更换文件</button>
+        </div>
+      </div>
+
+      <!-- 修改4: 自动翻页速度 -->
+      <div class="custom-keys-section" id="auto-speed-section">
+        <div class="section-title">自动翻页速度</div>
+        <div class="setting-group">
+          <span>速度</span>
+          <button class="step-btn" data-slider="auto-speed-slider" data-step="-0.1" type="button">−</button>
+          <input type="range" id="auto-speed-slider" min="0.1" max="10" step="0.01" value="1.13">
+          <button class="step-btn" data-slider="auto-speed-slider" data-step="0.1" type="button">+</button>
+          <input type="text" class="setting-input" id="auto-speed-input" value="1.13" inputmode="decimal">
+          <span class="range-label" id="auto-speed-display">1.13 字/秒</span>
+        </div>
+      </div>
+
+      <!-- 自定义翻页按键 -->
+      <div class="custom-keys-section">
+        <div class="section-title">自定义翻页按键</div>
+        <div style="margin-bottom:10px;">
+          <div class="key-group-label">"下一页"快捷键：</div>
+          <div id="custom-keys-next" class="custom-keys-list"></div>
+          <button id="add-key-next-btn" class="key-add-btn">+ 添加按键</button>
+        </div>
+        <div>
+          <div class="key-group-label">"上一页"快捷键：</div>
+          <div id="custom-keys-prev" class="custom-keys-list"></div>
+          <button id="add-key-prev-btn" class="key-add-btn">+ 添加按键</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== Upload Area ===== -->
+    <div id="upload-area" class="centered">
+      <div id="upload-content">
+        <p class="main-text">📄 拖拽文件到此处，或点击上传</p>
+        <p class="sub-text">支持 .docx 和 .pdf 格式</p>
+      </div>
+      <input type="file" id="file-input" accept=".docx,.pdf">
+    </div>
+
+    <!-- ===== Main Display ===== -->
+    <main id="main-display" class="empty">
+      <div id="card-flow" style="display:none;">
+        <div id="card-0" class="card-slot" data-role="none"></div>
+        <div id="card-1" class="card-slot" data-role="none"></div>
+        <div id="card-2" class="card-slot" data-role="none"></div>
+        <div id="card-3" class="card-slot" data-role="none"></div>
+      </div>
+    </main>
+
+    <!-- ===== Toast ===== -->
+    <div id="toast"></div>
+
+    <!-- ===== Immersive Mode Exit Overlay ===== -->
+    <button id="immersive-exit-btn" class="immersive-exit-btn" aria-label="退出沉浸模式" title="退出沉浸模式">✕</button>
+
+    <!-- ===== Immersive Mode 自动翻页浮动按钮 ===== -->
+    <button id="auto-advance-float" class="auto-advance-float" aria-label="自动翻页" title="自动翻页">▶️</button>
+
+    <!-- ===== Bottom Bar (修改6: 删除多余的查看原文按钮) ===== -->
+    <footer id="bottom-bar">
+      <span class="progress-text" id="progress-text">第 0 句 / 共 0 句<span class="pct-display" id="pct-display"></span></span>
+      <div class="progress-track">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+      <div class="bottom-actions">
+        <button id="nav-prev-btn" class="nav-btn" aria-label="上一句">← 上句</button>
+        <span class="hint-text">空格 前进&ensp;← 后退</span>
+        <button id="nav-next-btn" class="nav-btn" aria-label="下一句">下句 →</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ===== 修改1: 原文查看模态窗口（原始文本 + 搜索） ===== -->
+  <div id="original-modal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span class="modal-title" id="modal-title">原文排版</span>
+        <button class="modal-close" id="modal-close-btn">&times;</button>
+      </div>
+      <!-- 修改2: 搜索工具栏 -->
+      <div class="modal-search-bar">
+        <input type="text" id="search-input" placeholder="搜索原文..." autocomplete="off">
+        <button id="search-clear-btn" class="search-clear-btn" title="清空" style="display:none">✕</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-footer">
+        <span>点按文字可跳转到对应句子</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 修改3: 独立居中跳转确认模态窗口 ===== -->
+  <div id="jump-confirm-modal">
+    <div class="jump-box">
+      <p class="jump-main-text" id="jump-main-text">是否跳转到第 <span id="jump-sentence-num">0</span> 句？</p>
+      <p class="jump-preview" id="jump-preview"></p>
+      <div class="jump-btns">
+        <button class="jump-yes" id="jump-yes-btn">跳转</button>
+        <button class="jump-no" id="jump-no-btn">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== CDN Libraries ===== -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script>
+  /* ============================================================
+     逐句抄写助手 — 主脚本
+     ============================================================ */
+
+  // ----- PDF.js Worker -----
+  let pdfSupport = false;
+  try {
+    if (typeof pdfjsLib !== 'undefined') {
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      pdfSupport = true;
+    }
+  } catch (e) {
+    pdfSupport = false;
+  }
+
+  // PDF.js 位置感知提取配置
+  const PDF_CMAP_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/';
+  const LINE_TOLERANCE = 3;
+  const PARAGRAPH_GAP_MULTIPLIER = 1.5;
+
+  /* ===================================================================
+     模块：StateManager
+     =================================================================== */
+  const STATE_KEY = 'transcript_assistant_state';
+
+  function isMobile() {
+    return window.innerWidth <= 600 || ('ontouchstart' in window);
+  }
+
+  function getMobileDefaults() {
+    if (!isMobile()) return {};
+    return {
+      currentFontSize: 19,
+      contextFontSize: 14,
+      cardWidth: 100,
+      cardHeight: 18,
+    };
+  }
+
+  function getDefaultState() {
+    return {
+      sentences: [],
+      currentIndex: 0,
+      rawText: '',
+      fileName: '',
+      commaSplit: false,
+      currentFontSize: 48,
+      contextFontSize: 36,
+      nightMode: false,
+      eyeCareMode: false,
+      hardBreaks: [],
+      cardWidth: 50,
+      cardHeight: 27,
+      scale: 100,
+      fontBrightness: 100,
+      pageBrightness: 100,
+      cardBrightness: 100,
+      immersiveMode: false,
+      customKeysNext: ['Space', 'ArrowRight'],
+      customKeysPrev: ['Backspace', 'ArrowLeft'],
+      // 修改4: 自动翻页速度默认值
+      autoAdvanceSpeed: 1.13,
+      ...getMobileDefaults(),
+    };
+  }
+
+  let state = getDefaultState();
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STATE_KEY);
+      if (!raw) return false;
+      const saved = JSON.parse(raw);
+      if (Array.isArray(saved.sentences) && saved.sentences.length > 0) {
+        state = { ...getDefaultState(), ...saved };
+        if (saved.fontSize !== undefined && saved.currentFontSize === undefined) {
+          state.currentFontSize = saved.fontSize;
+          state.contextFontSize = Math.round(saved.fontSize * 0.74);
+        }
+        if (!Array.isArray(state.customKeysNext)) state.customKeysNext = ['Space', 'ArrowRight'];
+        if (!Array.isArray(state.customKeysPrev)) state.customKeysPrev = ['Backspace', 'ArrowLeft'];
+        // 修改4: 向后兼容自动翻页速度
+        if (typeof state.autoAdvanceSpeed !== 'number') state.autoAdvanceSpeed = 1.13;
+        if (state.currentIndex >= state.sentences.length) {
+          state.currentIndex = state.sentences.length - 1;
+        }
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function reSplit() {
+    if (!state.rawText) return;
+    const result = splitSentences(state.rawText, state.commaSplit, 60);
+    state.sentences = result.sentences;
+    state.hardBreaks = result.hardBreaks;
+    state.currentIndex = advancePastBreaks(0);
+    saveState();
+    render();
+  }
+
+  function saveState() {
+    try {
+      const toSave = { ...state };
+      delete toSave.immersiveMode;
+      localStorage.setItem(STATE_KEY, JSON.stringify(toSave));
+    } catch (_) {
+      console.warn('localStorage 写入失败');
+    }
+  }
+
+  function clearState() {
+    localStorage.removeItem(STATE_KEY);
+    state = getDefaultState();
+  }
+
+  /* ===================================================================
+     模块：SentenceSplitter
+     =================================================================== */
+
+  function splitByPunctuation(text, useCommaSplit) {
+    const result = [];
+    let buf = '';
+    for (let i = 0; i < text.length; i++) {
+      buf += text[i];
+      const isBreak = /[。！？!?…～~]/.test(text[i]) ||
+                      (useCommaSplit && /[，；：,;:]/.test(text[i]));
+      if (isBreak) {
+        while (i + 1 < text.length && /[」』"'"）】\]]/.test(text[i + 1])) {
+          i++;
+          buf += text[i];
+        }
+        result.push(buf);
+        buf = '';
+      }
+    }
+    if (buf.trim()) result.push(buf);
+    if (result.length === 0 && text.trim()) result.push(text.trim());
+    return result;
+  }
+
+  function splitLongSentence(text, maxLineChars) {
+    if (text.length <= maxLineChars) return [{ text, hardBreak: false }];
+
+    const searchStart = Math.floor(maxLineChars * 0.7);
+    let breakPos = maxLineChars;
+
+    for (let j = breakPos; j >= searchStart; j--) {
+      const ch = text[j];
+      if (ch === ' ' || ch === '　' || ch === '​' ||
+          /[、·，,;:；：]/.test(ch)) {
+        breakPos = j + 1;
+        break;
+      }
+    }
+
+    const left = text.slice(0, breakPos).trimEnd();
+    const right = text.slice(breakPos).trimStart();
+    const result = [];
+
+    if (left) result.push({ text: left + ' ↲', hardBreak: true });
+
+    const sub = splitLongSentence(right, maxLineChars);
+    for (const item of sub) {
+      result.push(item);
+    }
+
+    return result;
+  }
+
+  function splitSentences(rawText, commaSplit, maxLineChars) {
+    if (maxLineChars === undefined) maxLineChars = 60;
+    const rawLines = rawText.replace(/\r\n?/g, '\n').split('\n');
+    const lineGroups = [];
+
+    let paraBreak = false;
+    for (const rawLine of rawLines) {
+      const line = rawLine.trim();
+      if (line.length === 0) {
+        paraBreak = true;
+        continue;
+      }
+
+      const punctSplit = splitByPunctuation(line, commaSplit);
+
+      const group = [];
+      for (const seg of punctSplit) {
+        const pieces = splitLongSentence(seg, maxLineChars);
+        group.push(...pieces);
+      }
+
+      lineGroups.push({ sentences: group, isParaBreak: paraBreak });
+      paraBreak = false;
+    }
+
+    const result = { sentences: [], hardBreaks: [] };
+
+    for (let gi = 0; gi < lineGroups.length; gi++) {
+      const group = lineGroups[gi];
+
+      if (result.sentences.length > 0) {
+        if (gi > 0 && group.isParaBreak) {
+          result.sentences.push('');
+        } else {
+          result.sentences.push(null);
+        }
+      }
+
+      for (const item of group.sentences) {
+        const idx = result.sentences.length;
+        result.sentences.push(item.text);
+        if (item.hardBreak) {
+          result.hardBreaks.push(idx);
+        }
+      }
+    }
+
+    return result;
+  }
+
+  function isReal(s) { return typeof s === 'string' && s !== ''; }
+
+  function getCurrentRealIndex() {
+    let count = 0;
+    for (let i = 0; i <= state.currentIndex; i++) {
+      if (isReal(state.sentences[i])) count++;
+    }
+    return count;
+  }
+
+  function getTotalRealCount() {
+    return state.sentences.filter(isReal).length;
+  }
+
+  function advancePastBreaks(from) {
+    let i = from;
+    while (i < state.sentences.length && !isReal(state.sentences[i])) i++;
+    return i;
+  }
+
+  function retreatPastBreaks(from) {
+    let i = from;
+    while (i >= 0 && !isReal(state.sentences[i])) i--;
+    return i;
+  }
+
+  function getNextRealIndex(from) {
+    let i = from + 1;
+    while (i < state.sentences.length && !isReal(state.sentences[i])) i++;
+    return i < state.sentences.length ? i : -1;
+  }
+
+  function getPrevRealIndex(from) {
+    let i = from - 1;
+    while (i >= 0 && !isReal(state.sentences[i])) i--;
+    return i >= 0 ? i : -1;
+  }
+
+  /* ===================================================================
+     模块：FileParser
+     =================================================================== */
+
+  async function parseDocx(arrayBuffer) {
+    if (typeof mammoth === 'undefined') {
+      throw new Error('mammoth.js 未加载');
+    }
+    const result = await mammoth.convertToHtml({ arrayBuffer });
+    const html = result.value;
+    const text = html
+      .replace(/<\/p>/gi, '\n\n')
+      .replace(/<\/div>/gi, '\n\n')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+    return text;
+  }
+
+  /** 将位置排序后的文本项按 Y 坐标分组为行 */
+  function groupIntoLines(items) {
+    var lines = [];
+    var currentItems = [items[0]];
+    var sumOrigY = items[0].origY;
+    var maxH = items[0].height || 1;
+
+    for (var i = 1; i < items.length; i++) {
+      var item = items[i];
+      var avgY = currentItems.reduce(function (s, it) { return s + it.y; }, 0) / currentItems.length;
+      if (Math.abs(item.y - avgY) > LINE_TOLERANCE) {
+        // 结束当前行
+        lines.push({ items: currentItems, avgOrigY: sumOrigY / currentItems.length, maxHeight: Math.max(maxH, 1) });
+        currentItems = [item];
+        sumOrigY = item.origY;
+        maxH = item.height || 1;
+      } else {
+        currentItems.push(item);
+        sumOrigY += item.origY;
+        if (item.height > maxH) maxH = item.height;
+      }
+    }
+    if (currentItems.length > 0) {
+      lines.push({ items: currentItems, avgOrigY: sumOrigY / currentItems.length, maxHeight: Math.max(maxH, 1) });
+    }
+    return lines;
+  }
+
+  /** 将行分组转为带段落标记的文本（\n 换行，\n\n 段落） */
+  function buildTextWithParagraphs(lines) {
+    var parts = [];
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      // 行内项按 X 排序后拼接
+      line.items.sort(function (a, b) { return a.x - b.x; });
+      var text = '';
+      for (var j = 0; j < line.items.length; j++) {
+        text += line.items[j].str;
+      }
+      parts.push(text);
+
+      if (i < lines.length - 1) {
+        var next = lines[i + 1];
+        // gap = 当前行底部到下一行顶部的距离（原始 Y 坐标）
+        var gap = line.avgOrigY - (next.avgOrigY + next.maxHeight);
+        if (gap > line.maxHeight * PARAGRAPH_GAP_MULTIPLIER) {
+          parts.push(''); // 段落分隔 → 多一个 \n
+        }
+      }
+    }
+    return parts.join('\n');
+  }
+
+  /** 位置感知的 PDF 文字提取 */
+  async function parsePdf(arrayBuffer) {
+    if (!pdfSupport) {
+      throw new Error('PDF.js 库未加载');
+    }
+
+    var loadingTask = pdfjsLib.getDocument({
+      data: new Uint8Array(arrayBuffer),
+      cMapUrl: PDF_CMAP_URL,
+      cMapPacked: true,
+      disableFontFace: true,
+    });
+    var pdf = await loadingTask.promise;
+    var allPagesText = [];
+
+    for (var i = 1; i <= pdf.numPages; i++) {
+      var page = await pdf.getPage(i);
+      var content = await page.getTextContent();
+
+      if (!content.items || content.items.length === 0) continue;
+
+      // 提取位置信息，过滤空白项
+      var extracted = [];
+      for (var j = 0; j < content.items.length; j++) {
+        var item = content.items[j];
+        var str = item.str || '';
+        if (str.trim() === '') continue;
+        extracted.push({
+          str: str,
+          x: item.transform[4],
+          y: -item.transform[5],  // 取反 → top-to-bottom
+          origY: item.transform[5],
+          height: item.height || 1,
+        });
+      }
+
+      if (extracted.length === 0) continue;
+
+      // 按 Y(上→下) 再按 X(左→右) 排序
+      extracted.sort(function (a, b) {
+        var yd = a.y - b.y;
+        if (Math.abs(yd) > LINE_TOLERANCE) return yd;
+        return a.x - b.x;
+      });
+
+      var lineObjects = groupIntoLines(extracted);
+      var pageText = buildTextWithParagraphs(lineObjects);
+      if (pageText.trim()) {
+        allPagesText.push(pageText);
+      }
+    }
+
+    if (allPagesText.length === 0) {
+      throw new Error('未能从 PDF 中提取到任何文本');
+    }
+
+    return allPagesText.join('\n\n').trim();
+  }
+
+  async function parseFile(file) {
+    const name = file.name.toLowerCase();
+    const buffer = await file.arrayBuffer();
+    if (name.endsWith('.docx')) return await parseDocx(buffer);
+    if (name.endsWith('.pdf')) return await parsePdf(buffer);
+    throw new Error('不支持的文件格式，请上传 .docx 或 .pdf');
+  }
+
+  /* ===================================================================
+     模块：CardManager
+     =================================================================== */
+
+  const CARD_ANIM_MS = 300;
+  let animating = false;
+
+  let cardElements = [];
+  let cardMapping = [-1, 0, 1, 2];
+
+  function slotToRole(slot) {
+    switch (slot) {
+      case -1: return 'prev';
+      case 0:  return 'current';
+      case 1:  return 'next';
+      default: return 'none';
+    }
+  }
+
+  function enableRollingTransitions() {
+    for (let i = 0; i < 4; i++) {
+      cardElements[i].classList.add('slot-rolling');
+      cardElements[i].style.opacity = '';
+    }
+  }
+
+  function disableTransitions() {
+    for (let i = 0; i < 4; i++) {
+      cardElements[i].classList.remove('slot-rolling');
+    }
+  }
+
+  function setCardTransform(el, slot) {
+    const H = Math.round(state.cardHeight * state.scale / 100);
+    const gapPx = (H * window.innerHeight) / 100;
+    let y, scale;
+    switch (slot) {
+      case -2: y = -(3 * gapPx + 36); scale = '0.5'; break;
+      case -1: y = -(gapPx + 12); scale = '0.7'; break;
+      case 0:  y = 0; scale = '1'; break;
+      case 1:  y = gapPx + 12; scale = '0.7'; break;
+      case 2:  y = 3 * gapPx + 36; scale = '0.5'; break;
+      default: y = 0; scale = '0.5';
+    }
+    el.style.transform = 'translate(-50%, calc(-50% ' + (y >= 0 ? '+' : '-') + ' ' + Math.abs(y) + 'px)) scale(' + scale + ')';
+  }
+
+  function applyCardTransforms() {
+    for (let i = 0; i < 4; i++) {
+      setCardTransform(cardElements[i], cardMapping[i]);
+    }
+  }
+
+  function renderCards() {
+    const hasDoc = state.sentences.length > 0 && getTotalRealCount() > 0;
+
+    if (!hasDoc) {
+      for (let i = 0; i < 4; i++) {
+        cardElements[i].dataset.role = 'none';
+        cardElements[i].textContent = '';
+      }
+      dom.cardFlow.style.display = 'none';
+      return;
+    }
+
+    dom.cardFlow.style.display = '';
+
+    const currIdx = state.currentIndex;
+    const prevIdx = getPrevRealIndex(currIdx);
+    const nextIdx = getNextRealIndex(currIdx);
+    const nnextIdx = nextIdx >= 0 ? getNextRealIndex(nextIdx) : -1;
+
+    if (prevIdx >= 0) {
+      cardElements[0].innerHTML = '<span class="card-text">' + escapeHtml(stripBreak(state.sentences[prevIdx])) + '</span>';
+      cardElements[0].dataset.role = 'prev';
+    } else {
+      cardElements[0].innerHTML = '';
+      cardElements[0].dataset.role = 'none';
+    }
+
+    const currText = isReal(state.sentences[currIdx]) ? state.sentences[currIdx] : '';
+    cardElements[1].innerHTML = renderCurrentCardContent(currText, currIdx);
+    cardElements[1].dataset.role = 'current';
+
+    if (nextIdx >= 0) {
+      cardElements[2].innerHTML = '<span class="card-text">' + escapeHtml(stripBreak(state.sentences[nextIdx])) + '</span>';
+      cardElements[2].dataset.role = 'next';
+    } else {
+      cardElements[2].innerHTML = '';
+      cardElements[2].dataset.role = 'none';
+    }
+
+    if (nnextIdx >= 0) {
+      cardElements[3].innerHTML = '<span class="card-text">' + escapeHtml(stripBreak(state.sentences[nnextIdx])) + '</span>';
+    } else {
+      cardElements[3].innerHTML = '';
+    }
+    cardElements[3].dataset.role = 'none';
+
+    cardMapping = [-1, 0, 1, 2];
+
+    disableTransitions();
+    applyCardTransforms();
+
+    if (nextIdx < 0) {
+      cardElements[2].innerHTML = '<span class="card-text">已完成</span>';
+      cardElements[2].dataset.role = 'next';
+      disableTransitions();
+      setCardTransform(cardElements[2], 1);
+    }
+  }
+
+  function stripBreak(text) {
+    return text ? text.replace(' ↲', '') : '';
+  }
+
+  function renderCurrentCardContent(text, idx) {
+    if (!text) return '';
+    let textHtml = escapeHtml(stripBreak(text));
+    let html = '<span class="card-text">' + textHtml + '</span>';
+    if (state.hardBreaks && state.hardBreaks.includes(idx)) {
+      html += '<span class="hb-indicator">↲</span>';
+    }
+    const nextItem = state.sentences[idx + 1];
+    if (nextItem === null || nextItem === '') {
+      const icon = getBreakIcon(nextItem === '');
+      html += '<span class="break-icon-wrap">' + icon + '</span>';
+    }
+    return html;
+  }
+
+  function getBreakIcon(isPara) {
+    let set;
+    if (state.nightMode) set = THEME_ICONS.night;
+    else if (state.eyeCareMode) set = THEME_ICONS.eyeCare;
+    else set = THEME_ICONS.day;
+    return isPara ? set.paraBreak : set.lineBreak;
+  }
+
+  /** 计算字符串中非标点字数（用于自动翻页速度计算） */
+  function getCharCount(str) {
+    return str.replace(/[，。！？、；：""''【】（）《》\s,\.!?;:'"\[\](){}「」『』…—～·、　]/g, '').length;
+  }
+
+  /** 修改4: 自动翻页 — 停止 */
+  var autoAdvanceTimer = null;
+  var autoAdvanceEnabled = false;
+
+  function stopAutoAdvance() {
+    if (autoAdvanceTimer) {
+      clearTimeout(autoAdvanceTimer);
+      autoAdvanceTimer = null;
+    }
+    if (autoAdvanceEnabled) {
+      autoAdvanceEnabled = false;
+      updateAutoAdvanceBtn();
+    }
+  }
+
+  /** 修改4: 自动翻页 — 更新两个按钮状态（顶栏 + 浮动） */
+  function updateAutoAdvanceBtn() {
+    var btns = [dom.autoAdvanceBtn, dom.autoAdvanceFloat];
+    for (var i = 0; i < btns.length; i++) {
+      var btn = btns[i];
+      if (!btn) continue;
+      btn.textContent = autoAdvanceEnabled ? '⏸️' : '▶️';
+      btn.title = autoAdvanceEnabled ? '暂停自动翻页' : '开启自动翻页';
+    }
+  }
+
+  /** 基于当前句子字数调度下一次自动翻页 */
+  function scheduleNextAutoAdvance() {
+    if (!autoAdvanceEnabled) return;
+    if (state.sentences.length === 0 || getTotalRealCount() === 0) {
+      stopAutoAdvance();
+      return;
+    }
+
+    var sent = state.sentences[state.currentIndex];
+    var count = isReal(sent) ? getCharCount(sent) : 0;
+    var speed = state.autoAdvanceSpeed || 1.13;
+    var delay = Math.max(500, (count / speed) * 1000);
+
+    autoAdvanceTimer = setTimeout(function tick() {
+      if (!autoAdvanceEnabled) return;
+      if (state.sentences.length === 0) { stopAutoAdvance(); return; }
+      if (animating) { autoAdvanceTimer = setTimeout(tick, 100); return; }
+
+      var nxt = getNextRealIndex(state.currentIndex);
+      if (nxt < 0) { stopAutoAdvance(); showToast('🎉 已全部抄完'); return; }
+
+      goToNextSentence();
+      // 等待动画结束后调度下一次
+      autoAdvanceTimer = setTimeout(function waitAnim() {
+        if (!autoAdvanceEnabled) return;
+        if (animating) { autoAdvanceTimer = setTimeout(waitAnim, 50); return; }
+        scheduleNextAutoAdvance();
+      }, 50);
+    }, delay);
+  }
+
+  /** 修改4: 自动翻页 — 启动 */
+  function startAutoAdvance() {
+    if (autoAdvanceEnabled) return;
+    if (state.sentences.length === 0 || getTotalRealCount() === 0) return;
+
+    var nextIdx = getNextRealIndex(state.currentIndex);
+    if (nextIdx < 0) {
+      showToast('🎉 已全部抄完');
+      return;
+    }
+
+    autoAdvanceEnabled = true;
+    updateAutoAdvanceBtn();
+    scheduleNextAutoAdvance();
+  }
+
+  /** 修改4: 切换自动翻页 */
+  function toggleAutoAdvance() {
+    if (autoAdvanceEnabled) {
+      stopAutoAdvance();
+    } else {
+      startAutoAdvance();
+    }
+  }
+
+  /** 自动翻页 — 仅按钮控制启停，故移除 isAuto 参数 */
+  function goToNextSentence() {
+    if (animating) return;
+    if (state.sentences.length === 0 || getTotalRealCount() === 0) return;
+
+    const nextRealIdx = getNextRealIndex(state.currentIndex);
+    if (nextRealIdx < 0) {
+      showToast('🎉 已全部抄完');
+      return;
+    }
+
+    state.currentIndex = nextRealIdx;
+    animating = true;
+    performForwardAnimation();
+  }
+
+  function performForwardAnimation() {
+    const currIdx = state.currentIndex;
+    const nextIdx = getNextRealIndex(currIdx);
+    const nnextIdx = nextIdx >= 0 ? getNextRealIndex(nextIdx) : -1;
+    const ratio = state.scale / 100;
+    const currFS = Math.round(state.currentFontSize * ratio) + 'px';
+    const ctxFS = Math.round(state.contextFontSize * ratio) + 'px';
+
+    const bufIdx = cardMapping.indexOf(2);
+    const bufEl = cardElements[bufIdx];
+    disableTransitions();
+    if (nextIdx >= 0) {
+      bufEl.innerHTML = '<span class="card-text">' + escapeHtml(stripBreak(state.sentences[nextIdx])) + '</span>';
+      bufEl.dataset.role = 'none';
+    } else {
+      bufEl.innerHTML = '<span class="card-text">已完成</span>';
+      bufEl.dataset.role = 'none';
+    }
+    setCardTransform(bufEl, 2);
+
+    void cardElements[0].offsetHeight;
+
+    enableRollingTransitions();
+    for (let i = 0; i < 4; i++) {
+      cardMapping[i] -= 1;
+      setCardTransform(cardElements[i], cardMapping[i]);
+      const newRole = slotToRole(cardMapping[i]);
+      cardElements[i].dataset.role = newRole;
+      cardElements[i].style.fontSize = (newRole === 'current' ? currFS : ctxFS);
+    }
+
+    saveState();
+    updateProgressInfo();
+
+    setTimeout(() => {
+      const exitedIdx = cardMapping.indexOf(-2);
+      if (exitedIdx >= 0) {
+        const exitedEl = cardElements[exitedIdx];
+        exitedEl.classList.remove('slot-rolling');
+        if (nnextIdx >= 0) {
+          exitedEl.innerHTML = '<span class="card-text">' + escapeHtml(stripBreak(state.sentences[nnextIdx])) + '</span>';
+        } else {
+          exitedEl.innerHTML = '';
+        }
+        exitedEl.dataset.role = 'none';
+        cardMapping[exitedIdx] = 2;
+        setCardTransform(exitedEl, 2);
+        void exitedEl.offsetHeight;
+        exitedEl.classList.add('slot-rolling');
+      }
+      animating = false;
+      if (modalOpen) syncModalToCurrent();
+    }, CARD_ANIM_MS);
+  }
+
+  function goToPrevSentence() {
+    if (animating) return;
+
+    const prevRealIdx = getPrevRealIndex(state.currentIndex);
+    if (prevRealIdx < 0) return;
+
+    state.currentIndex = prevRealIdx;
+    animating = true;
+    performBackwardAnimation();
+  }
+
+  function performBackwardAnimation() {
+    const currIdx = state.currentIndex;
+    const prevIdx = getPrevRealIndex(currIdx);
+    const pprevIdx = prevIdx >= 0 ? getPrevRealIndex(prevIdx) : -1;
+    const ratio = state.scale / 100;
+    const currFS = Math.round(state.currentFontSize * ratio) + 'px';
+    const ctxFS = Math.round(state.contextFontSize * ratio) + 'px';
+
+    const bufIdx = cardMapping.indexOf(2);
+    const snapEl = cardElements[bufIdx];
+    disableTransitions();
+    if (pprevIdx >= 0) {
+      snapEl.innerHTML = '<span class="card-text">' + escapeHtml(stripBreak(state.sentences[pprevIdx])) + '</span>';
+    } else {
+      snapEl.innerHTML = '';
+    }
+    snapEl.dataset.role = 'none';
+    cardMapping[bufIdx] = -2;
+    setCardTransform(snapEl, -2);
+
+    void cardElements[0].offsetHeight;
+
+    enableRollingTransitions();
+    for (let i = 0; i < 4; i++) {
+      cardMapping[i] += 1;
+      setCardTransform(cardElements[i], cardMapping[i]);
+      const newRole = slotToRole(cardMapping[i]);
+      cardElements[i].dataset.role = newRole;
+      cardElements[i].style.fontSize = (newRole === 'current' ? currFS : ctxFS);
+    }
+
+    if (pprevIdx < 0) {
+      const prevSlot = cardMapping.indexOf(-1);
+      if (prevSlot >= 0) cardElements[prevSlot].dataset.role = 'none';
+    }
+
+    saveState();
+    updateProgressInfo();
+
+    setTimeout(() => {
+      animating = false;
+      if (modalOpen) syncModalToCurrent();
+    }, CARD_ANIM_MS);
+  }
+
+  /* ===================================================================
+     模块：UIRenderer
+     =================================================================== */
+
+  const $ = (id) => document.getElementById(id);
+  const dom = {
+    topProgress:    $('top-progress-bar'),
+    settingsPanel:  $('settings-panel'),
+    settingsBtn:    $('settings-btn'),
+    uploadArea:     $('upload-area'),
+    uploadContent:  $('upload-content'),
+    fileInfo:       $('settings-file-info'),
+    fileName:       $('file-name'),
+    fileInput:      $('file-input'),
+    changeFileBtn:  $('change-file-btn'),
+    mainDisplay:    $('main-display'),
+    toast:          $('toast'),
+    progressText:   $('progress-text'),
+    pctDisplay:     $('pct-display'),
+    progressFill:   $('progress-fill'),
+    commaSplit:     $('comma-split'),
+    dayModeBtn:     $('day-mode-btn'),
+    nightModeBtn:   $('night-mode-btn'),
+    eyeCareBtn:     $('eye-care-btn'),
+    cardFlow:       $('card-flow'),
+    card0:          $('card-0'),
+    card1:          $('card-1'),
+    card2:          $('card-2'),
+    card3:          $('card-3'),
+    currentFontSizeSlider: $('current-font-size-slider'),
+    currentFontSizeDisp: $('current-font-size-display'),
+    contextFontSizeSlider: $('context-font-size-slider'),
+    contextFontSizeDisp: $('context-font-size-display'),
+    cardWidthSlider: $('card-width-slider'),
+    cardWidthDisp:  $('card-width-display'),
+    cardHeightSlider: $('card-height-slider'),
+    cardHeightDisp: $('card-height-display'),
+    pageBrightnessSlider: $('page-brightness-slider'),
+    pageBrightnessDisp: $('page-brightness-display'),
+    viewOriginalTop: $('view-original-top'),
+    navPrevBtn: $('nav-prev-btn'),
+    navNextBtn: $('nav-next-btn'),
+    immersiveBtn: $('immersive-btn'),
+    immersiveExitBtn: $('immersive-exit-btn'),
+    autoAdvanceBtn: $('auto-advance-btn'),
+    autoAdvanceFloat: $('auto-advance-float'),
+  };
+
+  cardElements = [dom.card0, dom.card1, dom.card2, dom.card3];
+
+  const THEME_ICONS = {
+    day: {
+      lineBreak: '<svg class="break-icon" viewBox="0 0 20 20"><rect x="0.5" y="0.5" width="19" height="19" rx="4" fill="#fff8e8"/><path d="M5,7 h10 v7 h-5 l-2,-2 m2,2 l-2,2" stroke="#b87333" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17" cy="5" r="1.5" fill="#f9a825"/><circle cx="17" cy="5" r="2.3" fill="none" stroke="#f9a825" stroke-width="0.3" opacity="0.5"/><circle cx="17" cy="5" r="3" fill="none" stroke="#f9a825" stroke-width="0.3" opacity="0.3"/></svg>',
+      paraBreak: '<svg class="break-icon" viewBox="0 0 20 20"><rect x="0.5" y="0.5" width="19" height="19" rx="4" fill="#fff8e8"/><text x="10.5" y="14.5" fill="#b87333" font-size="11" text-anchor="middle" font-family="serif">¶</text><circle cx="17" cy="5" r="1.5" fill="#f9a825"/><circle cx="17" cy="5" r="2.3" fill="none" stroke="#f9a825" stroke-width="0.3" opacity="0.5"/><circle cx="17" cy="5" r="3" fill="none" stroke="#f9a825" stroke-width="0.3" opacity="0.3"/></svg>',
+    },
+    night: {
+      lineBreak: '<svg class="break-icon" viewBox="0 0 20 20"><rect x="0.5" y="0.5" width="19" height="19" rx="4" fill="#4a4a6e"/><path d="M5,7 h10 v7 h-5 l-2,-2 m2,2 l-2,2" stroke="#f0e6d0" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M16,4 C18,4 18,8.5 16,8.5 C16.6,7.5 16.6,5 16,4" fill="#f0e6d0" opacity="0.9"/><circle cx="14" cy="4.5" r="0.6" fill="#f0e6d0" opacity="0.7"/><circle cx="18.5" cy="6.5" r="0.4" fill="#f0e6d0" opacity="0.4"/></svg>',
+      paraBreak: '<svg class="break-icon" viewBox="0 0 20 20"><rect x="0.5" y="0.5" width="19" height="19" rx="4" fill="#4a4a6e"/><text x="10.5" y="14.5" fill="#f0e6d0" font-size="11" text-anchor="middle" font-family="serif">¶</text><path d="M16,4 C18,4 18,8.5 16,8.5 C16.6,7.5 16.6,5 16,4" fill="#f0e6d0" opacity="0.9"/><circle cx="14" cy="4.5" r="0.6" fill="#f0e6d0" opacity="0.7"/><circle cx="18.5" cy="6.5" r="0.4" fill="#f0e6d0" opacity="0.4"/></svg>',
+    },
+    eyeCare: {
+      lineBreak: '<svg class="break-icon" viewBox="0 0 20 20"><rect x="0.5" y="0.5" width="19" height="19" rx="4" fill="#e8f5e9"/><path d="M5,7 h10 v7 h-5 l-2,-2 m2,2 l-2,2" stroke="#2e7d32" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M17,4 C18.5,3.5 19,5.5 17,6.5 C16,5.5 16,4.5 17,4" fill="#4caf50" opacity="0.8"/></svg>',
+      paraBreak: '<svg class="break-icon" viewBox="0 0 20 20"><rect x="0.5" y="0.5" width="19" height="19" rx="4" fill="#e8f5e9"/><text x="10.5" y="14.5" fill="#2e7d32" font-size="11" text-anchor="middle" font-family="serif">¶</text><path d="M17,4 C18.5,3.5 19,5.5 17,6.5 C16,5.5 16,4.5 17,4" fill="#4caf50" opacity="0.8"/></svg>',
+    },
+  };
+
+  let toastTimer = null;
+
+  function showToast(msg) {
+    dom.toast.textContent = msg;
+    dom.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { dom.toast.classList.remove('show'); }, 2500);
+  }
+
+  /** 修改5: 更新进度信息（含百分比） */
+  function updateProgressInfo() {
+    const totalReal = getTotalRealCount();
+    const currentReal = getCurrentRealIndex();
+    const pct = totalReal > 0 ? Math.min(100, (currentReal / totalReal) * 100) : 0;
+    dom.progressText.innerHTML = '第 ' + currentReal + ' 句 / 共 ' + totalReal + ' 句<span class="pct-display">（' + Math.round(pct) + '%）</span>';
+    dom.topProgress.style.width = pct + '%';
+    dom.progressFill.style.width = pct + '%';
+  }
+
+  function applyCSSVariables() {
+    const ratio = state.scale / 100;
+    const computedW = Math.round(state.cardWidth * ratio);
+    const computedH = Math.round(state.cardHeight * ratio);
+    const computedCurrFS = Math.round(state.currentFontSize * ratio);
+    const computedCtxFS = Math.round(state.contextFontSize * ratio);
+
+    document.querySelectorAll('.card-slot').forEach(function (el) {
+      el.style.width = computedW + 'vw';
+      el.style.height = computedH + 'vh';
+      el.style.fontSize = (el.dataset.role === 'current' ? computedCurrFS : computedCtxFS) + 'px';
+    });
+
+    applyCardTransforms();
+  }
+
+  function applyBrightness() {
+    document.documentElement.style.setProperty('--page-brightness', state.pageBrightness + '%');
+    document.documentElement.style.setProperty('--card-brightness', state.cardBrightness + '%');
+    document.documentElement.style.setProperty('--font-brightness', state.fontBrightness + '%');
+  }
+
+  function updateSettingsUI() {
+    dom.commaSplit.checked = state.commaSplit;
+    dom.currentFontSizeSlider.value = state.currentFontSize;
+    dom.currentFontSizeDisp.textContent = state.currentFontSize + 'px';
+    dom.contextFontSizeSlider.value = state.contextFontSize;
+    dom.contextFontSizeDisp.textContent = state.contextFontSize + 'px';
+    dom.cardWidthSlider.value = state.cardWidth;
+    dom.cardWidthDisp.textContent = state.cardWidth + 'vw';
+    dom.cardHeightSlider.value = state.cardHeight;
+    dom.cardHeightDisp.textContent = state.cardHeight + 'vh';
+    dom.pageBrightnessSlider.value = state.pageBrightness;
+    dom.pageBrightnessDisp.textContent = state.pageBrightness + '%';
+    // 修改4: 自动翻页速度滑块
+    var speedSlider = $('auto-speed-slider');
+    if (speedSlider) {
+      speedSlider.value = state.autoAdvanceSpeed;
+      $('auto-speed-display').textContent = state.autoAdvanceSpeed + ' 字/秒';
+    }
+    // 同步数字输入框
+    ['current-font-size', 'context-font-size', 'card-width', 'card-height', 'page-brightness', 'auto-speed'].forEach(function (id) {
+      var inp = document.getElementById(id + '-input');
+      var sld = document.getElementById(id + '-slider');
+      if (inp && sld) inp.value = sld.value;
+    });
+    renderCustomKeyUI();
+  }
+
+  function render() {
+    const hasDoc = state.sentences.length > 0 && getTotalRealCount() > 0;
+
+    dom.uploadArea.style.display = hasDoc ? 'none' : '';
+    dom.uploadArea.classList.toggle('centered', !hasDoc);
+    dom.uploadContent.style.display = hasDoc ? 'none' : '';
+    dom.fileInfo.style.display = hasDoc ? '' : 'none';
+    dom.fileName.textContent = state.fileName;
+
+    dom.mainDisplay.classList.toggle('empty', !hasDoc);
+
+    dom.viewOriginalTop.style.display = hasDoc ? '' : 'none';
+    dom.navPrevBtn.style.display = hasDoc ? '' : 'none';
+    dom.navNextBtn.style.display = hasDoc ? '' : 'none';
+    dom.immersiveBtn.style.display = hasDoc ? '' : 'none';
+    // 修改4: 自动翻页按钮可见性
+    dom.autoAdvanceBtn.style.display = hasDoc ? '' : 'none';
+
+    if (!hasDoc) {
+      dom.cardFlow.style.display = 'none';
+      dom.progressText.innerHTML = '第 0 句 / 共 0 句';
+      dom.topProgress.style.width = '0%';
+      dom.progressFill.style.width = '0%';
+      return;
+    }
+
+    renderCards();
+    updateProgressInfo();
+
+    document.body.classList.toggle('night-mode', state.nightMode);
+    document.body.classList.toggle('eye-care-mode', state.eyeCareMode);
+    document.body.classList.toggle('immersive-mode', state.immersiveMode);
+    dom.dayModeBtn.classList.toggle('active', !state.nightMode && !state.eyeCareMode);
+    dom.nightModeBtn.classList.toggle('active', state.nightMode);
+    dom.eyeCareBtn.classList.toggle('active', state.eyeCareMode);
+
+    updateSettingsUI();
+    updateAutoAdvanceBtn();
+    applyCSSVariables();
+    applyBrightness();
+  }
+
+  function escapeHtml(str) {
+    var div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  function escapeRegex(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  /** 获取某个句子索引对应的真实句号（1-based） */
+  function getRealIndexFor(sentenceIdx) {
+    var count = 0;
+    for (var i = 0; i <= sentenceIdx; i++) {
+      if (isReal(state.sentences[i])) count++;
+    }
+    return count;
+  }
+
+  /* ===================================================================
+     修改1+2: 原文查看器 — 原始文本 + 搜索高亮 + 双击跳转
+     =================================================================== */
+
+  let modalOpen = false;
+  let currentSearchQuery = '';
+
+  /** 渲染原文内容（支持搜索高亮） */
+  function renderModalContent() {
+    if (!state.rawText) return;
+
+    var query = currentSearchQuery.trim();
+
+    if (!query) {
+      dom['modal-body'].textContent = state.rawText;
+      return;
+    }
+
+    var regex = new RegExp('(' + escapeRegex(query) + ')', 'gi');
+    var parts = state.rawText.split(regex);
+    var html = '';
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i];
+      if (part.toLowerCase() === query.toLowerCase()) {
+        var preview = part.length > 40 ? part.substring(0, 40) : part;
+        html += '<span class="search-highlight" data-search-text="' + escapeHtml(preview) + '">' + escapeHtml(part) + '</span>';
+      } else {
+        html += escapeHtml(part);
+      }
+    }
+    dom['modal-body'].innerHTML = html;
+  }
+
+  /** 打开原文查看器 */
+  function openOriginalViewer() {
+    if (!state.rawText) return;
+    modalOpen = true;
+    currentSearchQuery = '';
+    var searchInput = $('search-input');
+    if (searchInput) {
+      searchInput.value = '';
+    }
+    var clearBtn = $('search-clear-btn');
+    if (clearBtn) clearBtn.style.display = 'none';
+    renderModalContent();
+    dom['original-modal'].classList.add('open');
+  }
+
+  /** 关闭原文查看器 */
+  function closeOriginalViewer() {
+    modalOpen = false;
+    currentSearchQuery = '';
+    dom['original-modal'].classList.remove('open');
+  }
+
+  /** 在原文中查找并跳转到包含所选文本的句子（搜索高亮用） */
+  function findAndJumpToText(text) {
+    if (!text || !text.trim()) return;
+
+    var searchText = text.trim();
+
+    // 优先精确匹配
+    for (var i = 0; i < state.sentences.length; i++) {
+      if (isReal(state.sentences[i]) && state.sentences[i].indexOf(searchText) >= 0) {
+        return i;
+      }
+    }
+
+    // 取前 30 个字符模糊匹配
+    var short = searchText.substring(0, 30);
+    for (var j = 0; j < state.sentences.length; j++) {
+      if (isReal(state.sentences[j]) && state.sentences[j].indexOf(short) >= 0) {
+        return j;
+      }
+    }
+
+    return -1;
+  }
+
+  /** 构建 rawText 字符偏移 → 句子索引的映射 */
+  var _sentencePosCache = null;
+  function buildSentencePositionMap() {
+    if (_sentencePosCache) return _sentencePosCache;
+    var map = [];
+    var searchFrom = 0;
+    for (var i = 0; i < state.sentences.length; i++) {
+      if (!isReal(state.sentences[i])) continue;
+      var sentenceText = stripBreak(state.sentences[i]);
+      var pos = state.rawText.indexOf(sentenceText, searchFrom);
+      if (pos >= 0) {
+        map.push({ idx: i, start: pos, end: pos + sentenceText.length });
+        searchFrom = pos + sentenceText.length;
+      }
+    }
+    _sentencePosCache = map;
+    return map;
+  }
+
+  /** 清除位置缓存（rawText 变化时调用） */
+  function clearSentencePosCache() {
+    _sentencePosCache = null;
+  }
+
+  /** 获取当前选区在容器中的字符偏移量 */
+  function getSelectionOffsetInContainer(containerEl) {
+    var selection = window.getSelection();
+    if (!selection.rangeCount) return -1;
+    var range = selection.getRangeAt(0);
+    if (!containerEl.contains(range.startContainer)) return -1;
+
+    var walker = document.createTreeWalker(containerEl, NodeFilter.SHOW_TEXT, null);
+    var offset = 0;
+    var node;
+    while ((node = walker.nextNode())) {
+      if (node === range.startContainer) {
+        return offset + range.startOffset;
+      }
+      offset += node.textContent.length;
+    }
+    return -1;
+  }
+
+  /** 根据 rawText 中的字符偏移定位句子 */
+  function findSentenceByOffset(offset) {
+    var map = buildSentencePositionMap();
+    for (var i = 0; i < map.length; i++) {
+      if (offset >= map[i].start && offset < map[i].end) {
+        return map[i].idx;
+      }
+    }
+    // 回退：找最近的句子
+    var best = -1, bestDist = Infinity;
+    for (var j = 0; j < map.length; j++) {
+      var d = Math.min(Math.abs(offset - map[j].start), Math.abs(offset - map[j].end));
+      if (d < bestDist) { bestDist = d; best = map[j].idx; }
+    }
+    return best;
+  }
+
+  /** 从点击位置获取光标 range（跨浏览器） */
+  function getCaretRangeFromPoint(x, y) {
+    if (document.caretRangeFromPoint) {
+      return document.caretRangeFromPoint(x, y);
+    }
+    if (document.caretPositionFromPoint) {
+      var pos = document.caretPositionFromPoint(x, y);
+      if (pos) {
+        var r = document.createRange();
+        r.setStart(pos.offsetNode, pos.offset);
+        r.collapse(true);
+        return r;
+      }
+    }
+    return null;
+  }
+
+  /* ===================================================================
+     修改3: 独立跳转确认模态窗口
+     =================================================================== */
+
+  function showJumpConfirmModal(sentenceIdx, preview) {
+    hideJumpConfirmModal();
+    var realIdx = getRealIndexFor(sentenceIdx);
+    $('jump-sentence-num').textContent = realIdx;
+    $('jump-preview').textContent = preview.length > 40 ? preview.substring(0, 40) + '…' : preview;
+    $('jump-confirm-modal').dataset.sentenceIndex = sentenceIdx;
+    $('jump-confirm-modal').classList.add('open');
+  }
+
+  function hideJumpConfirmModal() {
+    $('jump-confirm-modal').classList.remove('open');
+  }
+
+  /** 执行跳转 */
+  function doJumpFromConfirmModal() {
+    var sentIdx = parseInt($('jump-confirm-modal').dataset.sentenceIndex, 10);
+    if (isNaN(sentIdx) || sentIdx < 0 || sentIdx >= state.sentences.length) return;
+
+    state.currentIndex = sentIdx;
+    hideJumpConfirmModal();
+    closeOriginalViewer();
+
+    renderCards();
+    updateProgressInfo();
+    saveState();
+  }
+
+  /** 从框选或搜索高亮触发跳转确认 */
+  function requestJumpForText(text) {
+    if (!text || !text.trim()) return;
+    var sentIdx = findAndJumpToText(text);
+    if (sentIdx < 0) {
+      showToast('无法定位到该句');
+      return;
+    }
+    showJumpConfirmModal(sentIdx, text);
+  }
+
+  /* ===================================================================
+     模块：ImmersiveMode
+     =================================================================== */
+
+  function enterImmersiveMode() {
+    if (state.immersiveMode) return;
+    if (state.sentences.length === 0) return;
+
+    closeOriginalViewer();
+    dom.settingsPanel.classList.remove('open');
+
+    state.immersiveMode = true;
+    render();
+
+    try {
+      var el = document.documentElement;
+      var fsFn = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      if (fsFn) {
+        fsFn.call(el).catch(function () {});
+      }
+    } catch (e) {}
+  }
+
+  function exitImmersiveMode() {
+    if (!state.immersiveMode) return;
+    state.immersiveMode = false;
+    render();
+
+    try {
+      var fsFn = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+      if (fsFn && (document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement)) {
+        fsFn.call(document);
+      }
+    } catch (e) {}
+  }
+
+  function onFullscreenChange() {
+    var fsEl = document.fullscreenElement
+      || document.webkitFullscreenElement
+      || document.msFullscreenElement;
+    if (!fsEl && state.immersiveMode) {
+      state.immersiveMode = false;
+      render();
+    }
+  }
+
+  /* ===================================================================
+     需求1: 自定义翻页按键
+     =================================================================== */
+
+  let capturingFor = null;
+
+  function renderCustomKeyUI() {
+    var renderList = function (containerId, keys) {
+      var el = document.getElementById(containerId);
+      if (!el) return;
+      el.innerHTML = keys.map(function (k) {
+        return '<span class="key-badge">' + escapeHtml(k) + '<span class="key-remove" data-key="' + escapeHtml(k) + '">×</span></span>';
+      }).join('');
+    };
+    renderList('custom-keys-next', state.customKeysNext);
+    renderList('custom-keys-prev', state.customKeysPrev);
+  }
+
+  function startKeyCapture(target) {
+    if (target === 'next' && state.customKeysNext.length >= 5) { showToast('最多绑定 5 个按键'); return; }
+    if (target === 'prev' && state.customKeysPrev.length >= 5) { showToast('最多绑定 5 个按键'); return; }
+    capturingFor = target;
+    keyCaptureInput.focus();
+    showToast('请按下要绑定的键...（按 Esc 取消）');
+  }
+
+  var keyCaptureInput = document.createElement('input');
+  keyCaptureInput.style.position = 'fixed';
+  keyCaptureInput.style.opacity = '0';
+  keyCaptureInput.style.pointerEvents = 'none';
+  keyCaptureInput.style.width = '1px';
+  keyCaptureInput.style.height = '1px';
+  keyCaptureInput.style.top = '-100px';
+  keyCaptureInput.style.left = '0';
+  keyCaptureInput.style.zIndex = '-1';
+  document.body.appendChild(keyCaptureInput);
+
+  keyCaptureInput.addEventListener('keydown', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    var target = capturingFor;
+    if (!target) { keyCaptureInput.blur(); return; }
+
+    var key = e.key;
+    if (key === 'Escape') {
+      capturingFor = null;
+      keyCaptureInput.blur();
+      showToast('已取消');
+      return;
+    }
+    if (key === 'Shift' || key === 'Control' || key === 'Alt' || key === 'Meta') return;
+
+    var arr = target === 'next' ? state.customKeysNext : state.customKeysPrev;
+    if (arr.length >= 5) {
+      showToast('最多绑定 5 个按键');
+      capturingFor = null;
+      keyCaptureInput.blur();
+      return;
+    }
+    if (arr.indexOf(key) >= 0) {
+      showToast('该按键已绑定');
+      capturingFor = null;
+      keyCaptureInput.blur();
+      return;
+    }
+
+    arr.push(key);
+    saveState();
+    renderCustomKeyUI();
+    capturingFor = null;
+    keyCaptureInput.blur();
+    showToast('已绑定: ' + key);
+  });
+
+  /* ===================================================================
+     需求3: 非全屏模式下的滚轮翻页
+     =================================================================== */
+
+  var lastWheelTime = 0;
+
+  document.addEventListener('wheel', function (e) {
+    if (state.immersiveMode) return;
+    if (animating) return;
+    if (state.sentences.length === 0) return;
+    if (modalOpen) return;
+
+    var now = Date.now();
+    if (now - lastWheelTime < 500) return;
+    lastWheelTime = now;
+
+    if (e.deltaY > 0) {
+      goToNextSentence();
+    } else if (e.deltaY < 0) {
+      goToPrevSentence();
+    }
+  }, { passive: true });
+
+  /* ===================================================================
+     需求4: 卡片点击翻页
+     =================================================================== */
+
+  dom.cardFlow.addEventListener('click', function (e) {
+    if (animating) return;
+    var card = e.target.closest('.card-slot');
+    if (!card) return;
+
+    var role = card.dataset.role;
+    if (role === 'next') {
+      var text = card.textContent ? card.textContent.trim() : '';
+      if (text === '已完成') {
+        showToast('🎉 已全部完成');
+        return;
+      }
+      goToNextSentence();
+    } else if (role === 'prev') {
+      goToPrevSentence();
+    }
+  });
+
+  /* ===================================================================
+     模块：KeyboardNav
+     =================================================================== */
+
+  document.addEventListener('keydown', function (e) {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+    if (e.key === 'Escape') {
+      // 优先关闭独立跳转确认窗
+      if ($('jump-confirm-modal').classList.contains('open')) {
+        hideJumpConfirmModal();
+        e.preventDefault();
+        return;
+      }
+      if (modalOpen) {
+        closeOriginalViewer();
+        return;
+      }
+      if (state.immersiveMode) {
+        e.preventDefault();
+        exitImmersiveMode();
+        return;
+      }
+    }
+
+    if (state.customKeysNext && state.customKeysNext.indexOf(e.key) >= 0) {
+      e.preventDefault();
+      goToNextSentence();
+      return;
+    }
+    if (state.customKeysPrev && state.customKeysPrev.indexOf(e.key) >= 0) {
+      e.preventDefault();
+      goToPrevSentence();
+      return;
+    }
+  });
+
+  /* ===================================================================
+     模块：TouchNav
+     =================================================================== */
+
+  (function () {
+    var flow = dom.cardFlow;
+    var touchStartX = 0, touchStartY = 0, touchStartTime = 0;
+
+    flow.addEventListener('touchstart', function (e) {
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      touchStartTime = Date.now();
+    }, { passive: true });
+
+    flow.addEventListener('touchend', function (e) {
+      if (touchStartTime === 0) return;
+      var dx = e.changedTouches[0].clientX - touchStartX;
+      var dy = e.changedTouches[0].clientY - touchStartY;
+      var dt = Date.now() - touchStartTime;
+
+      touchStartTime = 0;
+
+      if (Math.abs(dy) > 50 && dt < 500 && Math.abs(dy) > Math.abs(dx) * 1.5) {
+        if (dy < 0) goToNextSentence();
+        else goToPrevSentence();
+        return;
+      }
+
+      if (Math.abs(dx) > 40 && dt < 500 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        if (dx < 0) goToNextSentence();
+        else goToPrevSentence();
+      }
+    }, { passive: true });
+  })();
+
+  /* ===================================================================
+     模块：App — 事件绑定 & 初始化
+     =================================================================== */
+
+  // ----- 设置面板 -----
+  dom.settingsBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    dom.settingsPanel.classList.toggle('open');
+  });
+  document.addEventListener('click', function () {
+    dom.settingsPanel.classList.remove('open');
+  });
+  dom.settingsPanel.addEventListener('click', function (e) {
+    e.stopPropagation();
+  });
+
+  // ----- 逗号分句 -----
+  dom.commaSplit.addEventListener('change', function () {
+    state.commaSplit = this.checked;
+    reSplit();
+  });
+
+  // ----- 字号/尺寸滑块（略，同之前）-----
+  dom.currentFontSizeSlider.addEventListener('input', function () {
+    state.currentFontSize = parseInt(this.value, 10);
+    dom.currentFontSizeDisp.textContent = state.currentFontSize + 'px';
+    applyCSSVariables();
+    saveState();
+  });
+  dom.contextFontSizeSlider.addEventListener('input', function () {
+    state.contextFontSize = parseInt(this.value, 10);
+    dom.contextFontSizeDisp.textContent = state.contextFontSize + 'px';
+    applyCSSVariables();
+    saveState();
+  });
+  dom.cardWidthSlider.addEventListener('input', function () {
+    state.cardWidth = parseInt(this.value, 10);
+    dom.cardWidthDisp.textContent = state.cardWidth + 'vw';
+    applyCSSVariables();
+    saveState();
+  });
+  dom.cardHeightSlider.addEventListener('input', function () {
+    state.cardHeight = parseInt(this.value, 10);
+    dom.cardHeightDisp.textContent = state.cardHeight + 'vh';
+    applyCSSVariables();
+    saveState();
+  });
+  dom.pageBrightnessSlider.addEventListener('input', function () {
+    state.pageBrightness = parseInt(this.value, 10);
+    dom.pageBrightnessDisp.textContent = state.pageBrightness + '%';
+    applyBrightness();
+    saveState();
+  });
+
+  // ----- 主题 -----
+  dom.dayModeBtn.addEventListener('click', function () {
+    state.nightMode = false; state.eyeCareMode = false; saveState(); render();
+  });
+  dom.nightModeBtn.addEventListener('click', function () {
+    state.eyeCareMode = false; state.nightMode = !state.nightMode; saveState(); render();
+  });
+  dom.eyeCareBtn.addEventListener('click', function () {
+    state.nightMode = false; state.eyeCareMode = !state.eyeCareMode; saveState(); render();
+  });
+
+  // ----- 文件上传 -----
+  dom.fileInput.addEventListener('change', function () {
+    if (this.files.length > 0) handleFile(this.files[0]);
+  });
+
+  let dragCounter = 0;
+  dom.uploadArea.addEventListener('dragover', function (e) { e.preventDefault(); dom.uploadArea.classList.add('drag-over'); });
+  dom.uploadArea.addEventListener('dragleave', function (e) { e.preventDefault(); dragCounter--; if (dragCounter <= 0) { dragCounter = 0; dom.uploadArea.classList.remove('drag-over'); } });
+  dom.uploadArea.addEventListener('drop', function (e) {
+    e.preventDefault();
+    dom.uploadArea.classList.remove('drag-over');
+    dragCounter = 0;
+    var files = e.dataTransfer.files;
+    if (files.length > 0) {
+      var file = files[0];
+      var ext = file.name.toLowerCase();
+      if (ext.endsWith('.docx') || ext.endsWith('.pdf')) {
+        handleFile(file);
+      } else {
+        showToast('仅支持 .docx 和 .pdf 格式');
+      }
+    }
+  });
+
+  dom.changeFileBtn.addEventListener('click', function () { dom.fileInput.click(); });
+
+  // ----- 原文查看（修改1: 顶部原文按钮）-----
+  dom.viewOriginalTop.addEventListener('click', openOriginalViewer);
+
+  // ----- 导航按钮 -----
+  dom.navPrevBtn.addEventListener('click', goToPrevSentence);
+  dom.navNextBtn.addEventListener('click', goToNextSentence);
+
+  // ----- 沉浸模式 -----
+  dom.immersiveBtn.addEventListener('click', enterImmersiveMode);
+  dom.immersiveExitBtn.addEventListener('click', exitImmersiveMode);
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+
+  // ----- 模态窗口 -----
+  dom['original-modal'] = $('original-modal');
+  dom['modal-title'] = $('modal-title');
+  dom['modal-body'] = $('modal-body');
+  dom['modal-close-btn'] = $('modal-close-btn');
+
+  dom['modal-close-btn'].addEventListener('click', closeOriginalViewer);
+  dom['original-modal'].addEventListener('click', function (e) {
+    if (e.target === this) closeOriginalViewer();
+  });
+
+  // 修改4: 自动翻页按钮（顶栏）
+  dom.autoAdvanceBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    toggleAutoAdvance();
+  });
+
+  // 修改4: 自动翻页浮动按钮（沉浸模式）
+  dom.autoAdvanceFloat.addEventListener('click', function (e) {
+    e.stopPropagation();
+    toggleAutoAdvance();
+  });
+
+  // ----- 修改2: 搜索事件 -----
+  var searchInput = $('search-input');
+  var searchClearBtn = $('search-clear-btn');
+
+  searchInput.addEventListener('input', function () {
+    currentSearchQuery = this.value;
+    if (currentSearchQuery.trim()) {
+      searchClearBtn.style.display = '';
+    } else {
+      searchClearBtn.style.display = 'none';
+    }
+    renderModalContent();
+  });
+
+  searchClearBtn.addEventListener('click', function () {
+    searchInput.value = '';
+    currentSearchQuery = '';
+    searchClearBtn.style.display = 'none';
+    renderModalContent();
+    searchInput.focus();
+  });
+
+  // ----- 原文点击：搜索高亮 + 移动端点按跳转 -----
+  dom['modal-body'].addEventListener('click', function (e) {
+    var hl = e.target.closest('.search-highlight');
+    if (hl) {
+      // 搜索高亮：直接用文本匹配（搜索结果唯一性高）
+      var text = hl.dataset.searchText || hl.textContent;
+      requestJumpForText(text);
+      return;
+    }
+
+    // 桌面端用双击，移动端用单击
+    if (window.innerWidth > 600) return;
+
+    // 移动端：从点击坐标获取文本位置
+    var range = getCaretRangeFromPoint(e.clientX, e.clientY);
+    if (!range) return;
+
+    var sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    var offset = getSelectionOffsetInContainer(dom['modal-body']);
+    if (offset < 0) return;
+    var sentIdx = findSentenceByOffset(offset);
+    if (sentIdx < 0) { showToast('无法定位到该句'); return; }
+    var preview = stripBreak(state.sentences[sentIdx]);
+    showJumpConfirmModal(sentIdx, preview.substring(0, 40));
+  });
+
+  // ----- 桌面端双击跳转 -----
+  dom['modal-body'].addEventListener('dblclick', function (e) {
+    setTimeout(function () {
+      var offset = getSelectionOffsetInContainer(dom['modal-body']);
+      if (offset < 0) return;
+      var sentIdx = findSentenceByOffset(offset);
+      if (sentIdx < 0) { showToast('无法定位到该句'); return; }
+      var preview = stripBreak(state.sentences[sentIdx]);
+      showJumpConfirmModal(sentIdx, preview.substring(0, 40));
+    }, 10);
+  });
+
+  // ----- 修改3: 独立跳转确认窗口 -----
+  $('jump-yes-btn').addEventListener('click', function (e) {
+    e.stopPropagation();
+    doJumpFromConfirmModal();
+  });
+  $('jump-no-btn').addEventListener('click', function (e) {
+    e.stopPropagation();
+    hideJumpConfirmModal();
+  });
+  $('jump-confirm-modal').addEventListener('click', function (e) {
+    if (e.target === this) hideJumpConfirmModal();
+  });
+
+  // ----- 修改4: 自动翻页速度滑块 -----
+  var autoSpeedSlider = $('auto-speed-slider');
+  var autoSpeedDisp = $('auto-speed-display');
+  if (autoSpeedSlider) {
+    autoSpeedSlider.addEventListener('input', function () {
+      var val = parseFloat(this.value);
+      state.autoAdvanceSpeed = val;
+      autoSpeedDisp.textContent = val + ' 字/秒';
+      saveState();
+    });
+  }
+
+  // ----- +/- 按钮（委托）-----
+  dom.settingsPanel.addEventListener('click', function (e) {
+    var btn = e.target.closest('.step-btn');
+    if (!btn) return;
+    var slider = document.getElementById(btn.dataset.slider);
+    if (!slider) return;
+    var step = parseFloat(btn.dataset.step);
+    var min = parseFloat(slider.min);
+    var max = parseFloat(slider.max);
+    var sliderStep = parseFloat(slider.step) || 1;
+    var current = parseFloat(slider.value);
+    var newVal = Math.min(max, Math.max(min, current + step));
+    newVal = Math.round(newVal / sliderStep) * sliderStep;
+    newVal = Math.min(max, Math.max(min, parseFloat(newVal.toFixed(10))));
+    slider.value = newVal;
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  // ----- 滑块 → 数字输入框同步 -----
+  dom.settingsPanel.addEventListener('input', function (e) {
+    if (e.target.matches('input[type="range"]')) {
+      var inputId = e.target.id.replace('-slider', '-input');
+      var input = document.getElementById(inputId);
+      if (input) input.value = e.target.value;
+    }
+  });
+
+  // ----- 数字输入框直接输入（Enter / 失焦时生效）-----
+  dom.settingsPanel.addEventListener('change', function (e) {
+    if (e.target.classList.contains('setting-input')) {
+      var sliderId = e.target.id.replace('-input', '-slider');
+      var slider = document.getElementById(sliderId);
+      if (!slider) return;
+      var val = parseFloat(e.target.value);
+      if (isNaN(val)) { e.target.value = slider.value; return; }
+      var min = parseFloat(slider.min);
+      var max = parseFloat(slider.max);
+      var clamped = Math.min(max, Math.max(min, val));
+      e.target.value = String(clamped);
+      slider.value = clamped;
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+
+  // ----- 需求1: 添加按键按钮 -----
+  $('add-key-next-btn').addEventListener('click', function (e) { e.stopPropagation(); startKeyCapture('next'); });
+  $('add-key-prev-btn').addEventListener('click', function (e) { e.stopPropagation(); startKeyCapture('prev'); });
+
+  // ----- 需求1: 按键删除（委托）-----
+  dom.settingsPanel.addEventListener('click', function (e) {
+    var removeBtn = e.target.closest('.key-remove');
+    if (!removeBtn) return;
+    var key = removeBtn.dataset.key;
+    var parentList = removeBtn.closest('.custom-keys-list');
+    if (!parentList) return;
+    var isNext = parentList.id === 'custom-keys-next';
+    var arr = isNext ? state.customKeysNext : state.customKeysPrev;
+    var idx = arr.indexOf(key);
+    if (idx >= 0) {
+      arr.splice(idx, 1);
+      saveState();
+      renderCustomKeyUI();
+    }
+  });
+
+  // ----- 文件处理 -----
+  async function handleFile(file) {
+    const oldState = { ...state };
+
+    closeOriginalViewer();
+    dom.settingsPanel.classList.remove('open');
+
+    dom.cardFlow.style.display = 'none';
+    dom.mainDisplay.classList.remove('empty');
+
+    try {
+      const text = await parseFile(file);
+
+      if (!text || text.trim().length === 0) {
+        showToast('未能从文件中提取到文本');
+        return;
+      }
+
+      clearState();
+      state.fileName = file.name;
+      state.rawText = text;
+      clearSentencePosCache();
+      const result = splitSentences(text, state.commaSplit, 60);
+      state.sentences = result.sentences;
+      state.hardBreaks = result.hardBreaks;
+      state.currentIndex = advancePastBreaks(0);
+      state.customKeysNext = ['Space', 'ArrowRight'];
+      state.customKeysPrev = ['Backspace', 'ArrowLeft'];
+      state.autoAdvanceSpeed = 1.13;
+
+      saveState();
+      render();
+      showToast('✅ 解析完成，共 ' + getTotalRealCount() + ' 句');
+
+    } catch (err) {
+      console.error(err);
+      const msg = err.message || '解析失败';
+      if (file.name.toLowerCase().endsWith('.pdf')) {
+        if (!pdfSupport) {
+          showToast('PDF.js 库未加载，请刷新页面重试');
+        } else {
+          showToast('PDF 解析失败：' + msg);
+        }
+        Object.assign(state, oldState);
+        render();
+      } else {
+        showToast('解析失败：' + msg);
+      }
+    }
+  }
+
+  // ----- 初始化 -----
+  function init() {
+    const restored = loadState();
+    if (restored) {
+      const total = getTotalRealCount();
+      if (total > 0) {
+        if (!isReal(state.sentences[state.currentIndex])) {
+          state.currentIndex = advancePastBreaks(0);
+        }
+        render();
+        showToast('已恢复上次进度');
+        return;
+      }
+    }
+    clearState();
+    render();
+  }
+
+  let vhResizeTimer;
+  window.addEventListener('resize', function () {
+    clearTimeout(vhResizeTimer);
+    vhResizeTimer = setTimeout(function () {
+      if (cardElements[0] && state.sentences.length > 0) {
+        disableTransitions();
+        applyCardTransforms();
+      }
+    }, 150);
+  });
+  window.addEventListener('orientationchange', function () {
+    setTimeout(function () {
+      if (cardElements[0] && state.sentences.length > 0) {
+        disableTransitions();
+        applyCardTransforms();
+      }
+    }, 300);
+  });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+  </script>
+</body>
+</html>
